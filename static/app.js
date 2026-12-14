@@ -16,6 +16,7 @@ const VIEW_META = {
   "employee-reports": { title: "Employee Reports", sub: "Detailed employee-wise daily attendance and hours" },
   corrections: { title: "Manual Attendance Correction", sub: "Fix missing punches, edit times, and review audit history" },
   "monthly-reports": { title: "Monthly Reports", sub: "Comprehensive monthly summaries, exceptions, and Excel export" },
+  salary: { title: "Salary Management", sub: "Manage monthly salaries, per-minute late deductions, and paid leave allowances" },
   settings: { title: "Office Settings", sub: "Configure shifts, weekly holidays, and grace periods" },
   history: { title: "Upload History", sub: "Immutable archive of uploaded ZKTime transaction files" },
 };
@@ -245,6 +246,7 @@ async function loadActiveView() {
   else if (v === "employee-reports") await initEmployeeReportsView();
   else if (v === "corrections") await initCorrectionsView();
   else if (v === "monthly-reports") await initMonthlyReportsView();
+  else if (v === "salary") await loadSalaryView();
   else if (v === "settings") await loadSettingsView();
   else if (v === "history") await loadUploadHistory();
 }
@@ -1110,6 +1112,51 @@ function renderMonthlyTabTable() {
     return;
   }
 
+  if (state.monthlyTab === "payroll") {
+    const p = data.payroll || { employees: [], payroll_totals: {} };
+    const pt = p.payroll_totals || {};
+    const rows = (p.employees || []).filter(matchQ);
+    container.innerHTML = `
+      <div class="snapshot-box" style="margin-bottom:12px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+        <div><strong>Total Original Salaries:</strong> ${Number(pt.total_original_salary || 0).toLocaleString()}</div>
+        <div><strong>Total Late Deductions:</strong> ${Number(pt.total_late_deductions || 0).toLocaleString()}</div>
+        <div><strong>Total Absent / Leave Deductions:</strong> ${Number(pt.total_absent_deductions || 0).toLocaleString()}</div>
+        <div><strong>Total Monthly Payroll (Payable):</strong> <span style="color:var(--green); font-size:15px; font-weight:800;">${Number(pt.total_payable_salary || 0).toLocaleString()}</span></div>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ID</th><th>Employee Name</th><th>Monthly Salary</th><th>Late (Min)</th>
+            <th>Per-Min Rate</th><th>Late Ded.</th><th>Paid Leaves (Used/Allow)</th>
+            <th>Absent/Unpaid Ded.</th><th>Total Deductions</th><th>Final Payable Salary</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            rows.length
+              ? rows
+                  .map(
+                    (r) => `<tr>
+                      <td><strong>${escapeHtml(r.employee_id)}</strong></td>
+                      <td>${escapeHtml(r.employee_name)}</td>
+                      <td>${Number(r.monthly_salary).toLocaleString()}</td>
+                      <td>${r.total_late_minutes}m</td>
+                      <td>${r.effective_per_minute_rate}</td>
+                      <td>${Number(r.late_deduction).toLocaleString()}</td>
+                      <td>${r.paid_leaves_used} / ${r.paid_leave_allowance}</td>
+                      <td>${Number(r.absent_deduction).toLocaleString()}</td>
+                      <td><strong>${Number(r.total_deductions).toLocaleString()}</strong></td>
+                      <td><strong style="color:var(--green);">${Number(r.final_payable_salary).toLocaleString()}</strong></td>
+                    </tr>`
+                  )
+                  .join("")
+              : `<tr><td colspan="10" class="muted">No salary records found.</td></tr>`
+          }
+        </tbody>
+      </table>`;
+    return;
+  }
+
   const mapRows = {
     missing: data.missing_punches,
     late: data.late_records,
@@ -1164,6 +1211,104 @@ function downloadExcelReport(employeeId = "ALL", format = "xlsx") {
   const url = `/api/reports/export?month=${encodeURIComponent(state.month)}&employee_id=${encodeURIComponent(employeeId)}&format=${encodeURIComponent(format)}`;
   window.location.href = url;
   showToast(`Generating ${format.toUpperCase()} report for ${state.month}...`, "info");
+}
+
+/* ==================== SALARY MANAGEMENT ==================== */
+let salaryDataCache = null;
+
+async function loadSalaryView() {
+  try {
+    const data = await api(`/api/salary?month=${encodeURIComponent(state.month)}`);
+    salaryDataCache = data;
+    const pt = data.payroll_totals || {};
+    document.getElementById("sal-tot-orig").textContent = Number(pt.total_original_salary || 0).toLocaleString();
+    document.getElementById("sal-tot-emps").textContent = `${pt.employee_count || 0} employees · ${data.scheduled_days || 0} sched. days`;
+    document.getElementById("sal-tot-late").textContent = Number(pt.total_late_deductions || 0).toLocaleString();
+    document.getElementById("sal-tot-absent").textContent = Number(pt.total_absent_deductions || 0).toLocaleString();
+    document.getElementById("sal-tot-payable").textContent = Number(pt.total_payable_salary || 0).toLocaleString();
+    renderSalaryTable();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderSalaryTable() {
+  const tbody = document.getElementById("salary-tbody");
+  if (!salaryDataCache || !(salaryDataCache.employees || []).length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="muted">No employees found for ${escapeHtml(state.month)}. Upload and process attendance first.</td></tr>`;
+    return;
+  }
+  const q = (document.getElementById("sal-search").value || "").trim().toLowerCase();
+  const rows = salaryDataCache.employees.filter(
+    (r) => !q || r.employee_id.toLowerCase().includes(q) || r.employee_name.toLowerCase().includes(q)
+  );
+  tbody.innerHTML = rows
+    .map(
+      (r) => `<tr data-emp-id="${escapeHtml(r.employee_id)}">
+        <td><strong>${escapeHtml(r.employee_id)}</strong></td>
+        <td>${escapeHtml(r.employee_name)}</td>
+        <td><input type="number" class="input sal-in-monthly" min="0" step="any" style="width:115px;" value="${r.monthly_salary}" /></td>
+        <td>
+          <input type="number" class="input sal-in-leave" min="0" max="31" style="width:72px;" value="${r.paid_leave_allowance}" />
+          <div class="muted">Used: ${r.paid_leaves_used} / ${r.leave_days}</div>
+        </td>
+        <td>
+          <input type="number" class="input sal-in-rate" min="0" step="0.01" style="width:95px;" placeholder="Auto (${r.auto_per_minute_rate})" value="${r.per_minute_rate_override !== null ? r.per_minute_rate_override : ""}" />
+        </td>
+        <td>${r.total_late_minutes}m<div class="muted">-${Number(r.late_deduction).toLocaleString()}</div></td>
+        <td>${r.absent_days}d + ${r.unpaid_leave_days}u<div class="muted">-${Number(r.absent_deduction).toLocaleString()}</div></td>
+        <td><strong>${Number(r.total_deductions).toLocaleString()}</strong></td>
+        <td><strong style="color:var(--green);">${Number(r.final_payable_salary).toLocaleString()}</strong></td>
+        <td><button class="btn btn-xs btn-primary" onclick="saveSingleSalary('${escapeHtml(r.employee_id)}')">Save</button></td>
+      </tr>`
+    )
+    .join("");
+}
+
+async function saveSingleSalary(empId) {
+  const row = document.querySelector(`#salary-tbody tr[data-emp-id="${CSS.escape(empId)}"]`);
+  if (!row) return;
+  const monthly_salary = Number(row.querySelector(".sal-in-monthly").value || 0);
+  const paid_leave_allowance = Number(row.querySelector(".sal-in-leave").value || 0);
+  const rateRaw = row.querySelector(".sal-in-rate").value.trim();
+  const per_minute_rate_override = rateRaw === "" ? null : Number(rateRaw);
+
+  try {
+    await api(`/api/salary/${encodeURIComponent(empId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthly_salary, paid_leave_allowance, per_minute_rate_override }),
+    });
+    showToast(`Saved salary settings for ${empId}`, "success");
+    await loadSalaryView();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function saveAllSalaries() {
+  const rows = Array.from(document.querySelectorAll("#salary-tbody tr[data-emp-id]"));
+  if (!rows.length) return;
+  const items = rows.map((row) => {
+    const rateRaw = row.querySelector(".sal-in-rate").value.trim();
+    return {
+      employee_id: row.dataset.empId,
+      monthly_salary: Number(row.querySelector(".sal-in-monthly").value || 0),
+      paid_leave_allowance: Number(row.querySelector(".sal-in-leave").value || 0),
+      per_minute_rate_override: rateRaw === "" ? null : Number(rateRaw),
+    };
+  });
+  try {
+    await api("/api/salary/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    showToast(`Saved salary settings for ${items.length} employees!`, "success");
+    await loadSalaryView();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 /* ==================== OFFICE SETTINGS ==================== */

@@ -29,6 +29,7 @@ from app.calculator import recalculate_month
 from app.database import get_connection, get_effective_settings, init_db
 from app.exporter import generate_excel_report
 from app.parser import parse_attendance_file
+from app.salary import calculate_monthly_payroll
 from app.sample_data import generate_sample_csv, generate_sample_xlsx
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -1011,6 +1012,8 @@ def get_monthly_report(
             ),
         }
 
+        payroll = calculate_monthly_payroll(conn, month, employee_id=employee_id)
+
         return {
             "reporting_month": month,
             "employee_filter": employee_id,
@@ -1021,7 +1024,81 @@ def get_monthly_report(
             "late_records": late_records,
             "absent_records": absent_records,
             "early_records": early_records,
+            "payroll": payroll,
         }
+
+
+class SalarySettingItem(BaseModel):
+    employee_id: str | None = None
+    monthly_salary: float = Field(default=0.0, ge=0.0)
+    paid_leave_allowance: int = Field(default=0, ge=0, le=31)
+    per_minute_rate_override: float | None = Field(default=None, ge=0.0)
+
+
+class BulkSalaryPayload(BaseModel):
+    items: list[SalarySettingItem]
+
+
+@app.get("/api/salary")
+def get_salary_management(month: str = Query(...), employee_id: str = Query(default="ALL")):
+    month = _validate_month(month)
+    with get_connection() as conn:
+        return calculate_monthly_payroll(conn, month, employee_id=employee_id)
+
+
+@app.put("/api/salary/{employee_id}")
+def update_employee_salary(employee_id: str, payload: SalarySettingItem):
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO employee_salary_settings (
+                employee_id, monthly_salary, paid_leave_allowance, per_minute_rate_override, updated_at
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(employee_id) DO UPDATE SET
+                monthly_salary = excluded.monthly_salary,
+                paid_leave_allowance = excluded.paid_leave_allowance,
+                per_minute_rate_override = excluded.per_minute_rate_override,
+                updated_at = excluded.updated_at
+            """,
+            (
+                employee_id,
+                round(payload.monthly_salary, 2),
+                payload.paid_leave_allowance,
+                round(payload.per_minute_rate_override, 4) if payload.per_minute_rate_override is not None else None,
+                now,
+            ),
+        )
+    return {"status": "saved", "employee_id": employee_id}
+
+
+@app.post("/api/salary/bulk")
+def bulk_update_salaries(payload: BulkSalaryPayload):
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_connection() as conn:
+        for item in payload.items:
+            if not item.employee_id:
+                continue
+            conn.execute(
+                """
+                INSERT INTO employee_salary_settings (
+                    employee_id, monthly_salary, paid_leave_allowance, per_minute_rate_override, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(employee_id) DO UPDATE SET
+                    monthly_salary = excluded.monthly_salary,
+                    paid_leave_allowance = excluded.paid_leave_allowance,
+                    per_minute_rate_override = excluded.per_minute_rate_override,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    item.employee_id,
+                    round(item.monthly_salary, 2),
+                    item.paid_leave_allowance,
+                    round(item.per_minute_rate_override, 4) if item.per_minute_rate_override is not None else None,
+                    now,
+                ),
+            )
+    return {"status": "saved", "updated_count": len(payload.items)}
 
 
 @app.get("/api/corrections")

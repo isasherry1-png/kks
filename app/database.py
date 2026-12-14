@@ -226,6 +226,14 @@ def init_db(db_path: Path | None = None) -> None:
                 session_secret TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS employee_salary_settings (
+                employee_id TEXT PRIMARY KEY,
+                monthly_salary REAL NOT NULL DEFAULT 0.0,
+                paid_leave_allowance INTEGER NOT NULL DEFAULT 0,
+                per_minute_rate_override REAL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
 

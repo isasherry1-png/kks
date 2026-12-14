@@ -11,6 +11,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from app.database import get_effective_settings
+from app.salary import calculate_monthly_payroll
 
 HEADER_FILL = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
 SUBHEADER_FILL = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
@@ -397,6 +398,68 @@ def generate_excel_report(conn, reporting_month: str, employee_id: str | None = 
             ]
             for r in raw_rows
         ],
+    )
+
+    # 8. Salary & Payroll
+    payroll = calculate_monthly_payroll(conn, reporting_month, employee_id=employee_id or "ALL")
+    pt = payroll["payroll_totals"]
+    sal_rows_xl = [
+        [
+            r["employee_id"],
+            r["employee_name"],
+            r["monthly_salary"],
+            r["total_late_minutes"],
+            r["effective_per_minute_rate"],
+            r["late_deduction"],
+            r["paid_leave_allowance"],
+            r["paid_leaves_used"],
+            r["unpaid_leave_days"],
+            r["absent_days"],
+            r["absent_deduction"],
+            r["total_deductions"],
+            r["final_payable_salary"],
+        ]
+        for r in payroll["employees"]
+    ]
+    if sal_rows_xl:
+        sal_rows_xl.append(
+            [
+                "TOTAL",
+                f"{pt['employee_count']} Employees",
+                pt["total_original_salary"],
+                "",
+                "",
+                pt["total_late_deductions"],
+                "",
+                "",
+                "",
+                "",
+                pt["total_absent_deductions"],
+                pt["total_deductions"],
+                pt["total_payable_salary"],
+            ]
+        )
+    ws8 = wb.create_sheet("Salary & Payroll")
+    _setup_sheet(
+        ws8,
+        f"Salary & Payroll Summary ({reporting_month})",
+        subtitle,
+        [
+            "Employee ID",
+            "Employee Name",
+            "Monthly Salary",
+            "Total Late (Min)",
+            "Per-Min Rate",
+            "Late Deduction",
+            "Paid Leave Allowance",
+            "Paid Leaves Used",
+            "Unpaid Leave Days",
+            "Absent Days",
+            "Absent/Leave Deduction",
+            "Total Deductions",
+            "Final Payable Salary",
+        ],
+        sal_rows_xl,
     )
 
     buf = io.BytesIO()

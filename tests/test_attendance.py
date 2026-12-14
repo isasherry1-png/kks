@@ -252,6 +252,7 @@ def test_full_csv_upload_calculation_correction_and_excel_export(client: TestCli
         "Missing Punch Report",
         "Manual Corrections",
         "Raw Transactions",
+        "Salary & Payroll",
     ]
     # Verify Manual Corrections sheet has our audit entry
     corr_ws = wb["Manual Corrections"]
@@ -420,6 +421,63 @@ def test_zktime_merged_transaction_report_and_all_export_formats(client: TestCli
     emp16_ci = client.get("/api/reports/employee?month=2026-11&employee_id=0016").json()
     assert emp16_ci["summary"]["missing_punch_days"] == 0
     assert emp16_ci["summary"]["present_days"] == 2  # Nov 10 & Nov 13
+
+
+def test_salary_management_deductions_paid_leaves_and_payroll(client: TestClient):
+    client.post("/api/sample/load?month=2026-11")
+
+    # Mark Employee 103 Nov 5 as On Leave (1 approved leave, 1 absent day remaining)
+    client.post(
+        "/api/corrections",
+        json={
+            "reporting_month": "2026-11",
+            "employee_id": "103",
+            "work_date": "2026-11-05",
+            "corrected_status": "On Leave",
+            "reason": "Approved paid leave",
+        },
+    )
+
+    # Set salary for 103: 42,000/mo, 1 paid leave allowance, custom 5.0/min late rate
+    res = client.put(
+        "/api/salary/103",
+        json={
+            "monthly_salary": 42000,
+            "paid_leave_allowance": 1,
+            "per_minute_rate_override": 5.0,
+        },
+    )
+    assert res.status_code == 200
+
+    # Set salary for 101: 60,000/mo, auto per-minute rate
+    res2 = client.put(
+        "/api/salary/101",
+        json={
+            "monthly_salary": 60000,
+            "paid_leave_allowance": 2,
+            "per_minute_rate_override": None,
+        },
+    )
+    assert res2.status_code == 200
+
+    sal = client.get("/api/salary?month=2026-11").json()
+    emp103 = next(e for e in sal["employees"] if e["employee_id"] == "103")
+    assert emp103["paid_leaves_used"] == 1
+    assert emp103["unpaid_leave_days"] == 0
+    assert emp103["absent_days"] == 1
+    # 1 absent day out of 21 scheduled days = 42000 / 21 = 2000.00
+    assert emp103["absent_deduction"] == 2000.0
+    assert emp103["final_payable_salary"] < 42000.0
+    assert sal["payroll_totals"]["total_original_salary"] == 102000.0
+    assert sal["payroll_totals"]["total_payable_salary"] > 0
+
+    # Verify Salary & Payroll sheet in Excel export
+    exp = client.get("/api/reports/export?month=2026-11&format=xlsx")
+    assert exp.status_code == 200
+    wb = openpyxl.load_workbook(io.BytesIO(exp.content))
+    assert "Salary & Payroll" in wb.sheetnames
+    wb.close()
+
 
 
 

@@ -80,6 +80,10 @@
           <span class="nav-icon">📑</span>
           <span>Monthly Reports</span>
         </button>
+        <button class="nav-item" data-view="salary" onclick="navigate('salary')">
+          <span class="nav-icon">💰</span>
+          <span>Salary Management</span>
+        </button>
         <button class="nav-item" data-view="settings" onclick="navigate('settings')">
           <span class="nav-icon">⚙️</span>
           <span>Office Settings</span>
@@ -680,8 +684,67 @@
               <button class="tab-btn" data-tab="late" onclick="switchMonthlyTab('late')">Late Arrivals</button>
               <button class="tab-btn" data-tab="early" onclick="switchMonthlyTab('early')">Early Departures</button>
               <button class="tab-btn" data-tab="absent" onclick="switchMonthlyTab('absent')">Absent Report</button>
+              <button class="tab-btn" data-tab="payroll" onclick="switchMonthlyTab('payroll')">Salary &amp; Total Payroll</button>
             </div>
             <div class="table-wrap" id="monthly-table-container"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 8: SALARY MANAGEMENT -->
+        <section id="view-salary" class="view">
+          <div class="kpi-grid kpi-grid-4">
+            <div class="kpi-card">
+              <div class="kpi-label">Total Original Salaries</div>
+              <div class="kpi-value" id="sal-tot-orig">0</div>
+              <div class="kpi-sub" id="sal-tot-emps">0 employees</div>
+            </div>
+            <div class="kpi-card kpi-amber">
+              <div class="kpi-label">Total Late Deductions</div>
+              <div class="kpi-value" id="sal-tot-late">0</div>
+              <div class="kpi-sub">Based on per-minute rate</div>
+            </div>
+            <div class="kpi-card kpi-red">
+              <div class="kpi-label">Absent / Unpaid Leave</div>
+              <div class="kpi-value" id="sal-tot-absent">0</div>
+              <div class="kpi-sub">Approved paid leaves excluded</div>
+            </div>
+            <div class="kpi-card kpi-green">
+              <div class="kpi-label">Total Monthly Payroll</div>
+              <div class="kpi-value" id="sal-tot-payable">0</div>
+              <div class="kpi-sub">Company total payable expense</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Employee Salary, Late Rate &amp; Paid Leave Settings</h3>
+                <p class="card-hint">Enter each employee's Monthly Salary, Paid Leave Allowance, and optional custom Per-Minute Late Rate (leave blank to auto-calculate from daily shift hours).</p>
+              </div>
+              <div class="btn-group">
+                <input type="text" id="sal-search" class="input" style="width:210px;" placeholder="Search employee..." oninput="renderSalaryTable()" />
+                <button class="btn btn-primary btn-sm" onclick="saveAllSalaries()">✓ Save All Changes</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Employee Name</th>
+                    <th>Monthly Salary</th>
+                    <th>Paid Leave Allowance</th>
+                    <th>Per-Min Late Rate (Auto/Custom)</th>
+                    <th>Late (Min / Ded.)</th>
+                    <th>Absent / Unpaid</th>
+                    <th>Total Deductions</th>
+                    <th>Final Payable</th>
+                    <th>Save</th>
+                  </tr>
+                </thead>
+                <tbody id="salary-tbody"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 

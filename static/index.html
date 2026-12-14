@@ -355,6 +355,13 @@
                     <label for="upload-early-grace">Early Departure Grace (Minutes)</label>
                     <input type="number" id="upload-early-grace" class="input" min="0" max="240" value="5" />
                   </div>
+                  <div class="form-group">
+                    <label for="upload-calc-mode">Calculation Mode</label>
+                    <select id="upload-calc-mode" class="input">
+                      <option value="in_out">Check-In &amp; Check-Out (Full Shift)</option>
+                      <option value="check_in_only">Check-In Only (No Check-Out Required)</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div class="form-group" style="margin-top:12px;">
@@ -764,6 +771,13 @@
                 <div class="form-group">
                   <label for="set-dup-threshold">Rapid Double-Tap Threshold (Minutes)</label>
                   <input type="number" id="set-dup-threshold" class="input" min="0" max="60" value="2" />
+                </div>
+                <div class="form-group">
+                  <label for="set-calc-mode">Calculation Mode</label>
+                  <select id="set-calc-mode" class="input">
+                    <option value="in_out">Check-In &amp; Check-Out (Full Shift)</option>
+                    <option value="check_in_only">Check-In Only (No Check-Out Required)</option>
+                  </select>
                 </div>
               </div>
 

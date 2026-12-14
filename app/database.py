@@ -45,6 +45,7 @@ DEFAULT_OFFICE_SETTINGS = {
     "late_grace_minutes": 5,
     "early_grace_minutes": 5,
     "duplicate_threshold_minutes": 2,
+    "calculation_mode": "in_out",
 }
 
 
@@ -229,6 +230,11 @@ def init_db(db_path: Path | None = None) -> None:
         )
 
         now = datetime.now().isoformat(timespec="seconds")
+        for tbl in ("office_settings", "period_settings"):
+            cols = {r[1] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+            if "calculation_mode" not in cols:
+                conn.execute(f"ALTER TABLE {tbl} ADD COLUMN calculation_mode TEXT NOT NULL DEFAULT 'in_out'")
+
         existing = conn.execute("SELECT id FROM office_settings WHERE id = 1").fetchone()
         if not existing:
             conn.execute(

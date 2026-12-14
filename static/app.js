@@ -511,6 +511,7 @@ async function initUploadViewSettings() {
     document.getElementById("upload-shift-end").value = state.settings.shift_end;
     document.getElementById("upload-late-grace").value = state.settings.late_grace_minutes;
     document.getElementById("upload-early-grace").value = state.settings.early_grace_minutes;
+    document.getElementById("upload-calc-mode").value = state.settings.calculation_mode || "in_out";
     setCheckedWeekdays("upload_hol", state.settings.weekly_holidays);
   }
 }
@@ -654,6 +655,7 @@ async function processUploadedBatch() {
     shift_end: document.getElementById("upload-shift-end").value,
     late_grace_minutes: Number(document.getElementById("upload-late-grace").value || 0),
     early_grace_minutes: Number(document.getElementById("upload-early-grace").value || 0),
+    calculation_mode: document.getElementById("upload-calc-mode").value,
   };
 
   try {
@@ -1176,6 +1178,7 @@ async function loadSettingsView() {
     document.getElementById("set-late-grace").value = s.late_grace_minutes;
     document.getElementById("set-early-grace").value = s.early_grace_minutes;
     document.getElementById("set-dup-threshold").value = s.duplicate_threshold_minutes ?? 2;
+    document.getElementById("set-calc-mode").value = s.calculation_mode || "in_out";
 
     selectSettingsShiftPreset(s.shift_preset || "shift_1", false);
     setCheckedWeekdays("set_hol", s.weekly_holidays);
@@ -1279,6 +1282,7 @@ async function saveOfficeSettings() {
     late_grace_minutes: Number(document.getElementById("set-late-grace").value || 0),
     early_grace_minutes: Number(document.getElementById("set-early-grace").value || 0),
     duplicate_threshold_minutes: Number(document.getElementById("set-dup-threshold").value || 0),
+    calculation_mode: document.getElementById("set-calc-mode").value,
   };
 
   try {

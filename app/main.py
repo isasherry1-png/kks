@@ -236,12 +236,16 @@ class SettingsPayload(BaseModel):
     late_grace_minutes: int = Field(default=5, ge=0, le=240)
     early_grace_minutes: int = Field(default=5, ge=0, le=240)
     duplicate_threshold_minutes: int = Field(default=2, ge=0, le=60)
+    calculation_mode: str = "in_out"  # "in_out" | "check_in_only"
     scope: str = "period"  # "global" | "period" | "both"
     reporting_month: str | None = None
 
 
 @app.put("/api/settings")
 def update_settings(payload: SettingsPayload):
+    calc_mode = payload.calculation_mode.strip()
+    if calc_mode not in {"in_out", "check_in_only"}:
+        raise HTTPException(status_code=400, detail="Invalid calculation_mode. Use 'in_out' or 'check_in_only'.")
     # Validate time formats HH:MM
     for label, t_str in (("shift_start", payload.shift_start), ("shift_end", payload.shift_end)):
         if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", t_str.strip()):
@@ -262,7 +266,7 @@ def update_settings(payload: SettingsPayload):
                 UPDATE office_settings
                 SET weekly_holidays = ?, shift_preset = ?, shift_start = ?, shift_end = ?,
                     late_grace_minutes = ?, early_grace_minutes = ?,
-                    duplicate_threshold_minutes = ?, updated_at = ?
+                    duplicate_threshold_minutes = ?, calculation_mode = ?, updated_at = ?
                 WHERE id = 1
                 """,
                 (
@@ -273,6 +277,7 @@ def update_settings(payload: SettingsPayload):
                     payload.late_grace_minutes,
                     payload.early_grace_minutes,
                     payload.duplicate_threshold_minutes,
+                    calc_mode,
                     now,
                 ),
             )
@@ -283,8 +288,8 @@ def update_settings(payload: SettingsPayload):
                 """
                 INSERT INTO period_settings (
                     reporting_month, weekly_holidays, shift_preset, shift_start, shift_end,
-                    late_grace_minutes, early_grace_minutes, duplicate_threshold_minutes, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    late_grace_minutes, early_grace_minutes, duplicate_threshold_minutes, calculation_mode, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(reporting_month) DO UPDATE SET
                     weekly_holidays = excluded.weekly_holidays,
                     shift_preset = excluded.shift_preset,
@@ -293,6 +298,7 @@ def update_settings(payload: SettingsPayload):
                     late_grace_minutes = excluded.late_grace_minutes,
                     early_grace_minutes = excluded.early_grace_minutes,
                     duplicate_threshold_minutes = excluded.duplicate_threshold_minutes,
+                    calculation_mode = excluded.calculation_mode,
                     updated_at = excluded.updated_at
                 """,
                 (
@@ -304,6 +310,7 @@ def update_settings(payload: SettingsPayload):
                     payload.late_grace_minutes,
                     payload.early_grace_minutes,
                     payload.duplicate_threshold_minutes,
+                    calc_mode,
                     now,
                 ),
             )
@@ -460,6 +467,7 @@ class ProcessUploadPayload(BaseModel):
     shift_end: str | None = None
     late_grace_minutes: int | None = None
     early_grace_minutes: int | None = None
+    calculation_mode: str | None = None
 
 
 @app.post("/api/upload/process")
@@ -491,8 +499,8 @@ def process_upload(payload: ProcessUploadPayload):
                 """
                 INSERT INTO period_settings (
                     reporting_month, weekly_holidays, shift_preset, shift_start, shift_end,
-                    late_grace_minutes, early_grace_minutes, duplicate_threshold_minutes, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    late_grace_minutes, early_grace_minutes, duplicate_threshold_minutes, calculation_mode, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(reporting_month) DO UPDATE SET
                     weekly_holidays = excluded.weekly_holidays,
                     shift_preset = excluded.shift_preset,
@@ -500,6 +508,7 @@ def process_upload(payload: ProcessUploadPayload):
                     shift_end = excluded.shift_end,
                     late_grace_minutes = excluded.late_grace_minutes,
                     early_grace_minutes = excluded.early_grace_minutes,
+                    calculation_mode = excluded.calculation_mode,
                     updated_at = excluded.updated_at
                 """,
                 (
@@ -511,6 +520,7 @@ def process_upload(payload: ProcessUploadPayload):
                     payload.late_grace_minutes if payload.late_grace_minutes is not None else current["late_grace_minutes"],
                     payload.early_grace_minutes if payload.early_grace_minutes is not None else current["early_grace_minutes"],
                     current.get("duplicate_threshold_minutes", 2),
+                    payload.calculation_mode or current.get("calculation_mode", "in_out"),
                     now,
                 ),
             )

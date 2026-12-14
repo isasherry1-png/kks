@@ -92,6 +92,7 @@ def recalculate_month(conn, reporting_month: str) -> dict[str, Any]:
     early_grace = int(settings["early_grace_minutes"])
     dup_threshold = int(settings.get("duplicate_threshold_minutes", 2))
     weekly_holidays = set(int(x) for x in settings["weekly_holidays"])
+    calculation_mode = (settings.get("calculation_mode") or "in_out").strip()
 
     dates = month_dates(reporting_month)
     month_start = dates[0]
@@ -315,6 +316,19 @@ def recalculate_month(conn, reporting_month: str) -> dict[str, Any]:
                     status = "Holiday"
                 elif not valid_punches:
                     status = "Absent"
+                elif calculation_mode == "check_in_only":
+                    # Check-In Only mode: any punch counts as Present/Late based on check-in time
+                    if not check_in_dt and check_out_dt:
+                        check_in_dt = check_out_dt
+                        check_out_dt = None
+                    if check_in_dt and check_out_dt:
+                        work_min = max(0, int((check_out_dt - check_in_dt).total_seconds() // 60))
+                    if check_in_dt and check_in_dt > shift_start_dt + timedelta(minutes=late_grace):
+                        late_min = int((check_in_dt - shift_start_dt).total_seconds() // 60)
+                    if is_holiday:
+                        status = "Holiday (Worked)"
+                    else:
+                        status = "Late" if late_min > 0 else "Present"
                 elif not (check_in_dt and check_out_dt):
                     status = "Missing Punch"
                     missing_type = "Missing Check-Out" if check_in_dt else "Missing Check-In"

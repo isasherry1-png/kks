@@ -401,4 +401,25 @@ def test_zktime_merged_transaction_report_and_all_export_formats(client: TestCli
     assert json_res.status_code == 200
     assert len(json_res.json()["summaries"]) == 2
 
+    # Switch to Check-In Only mode -> 0016's single punches become Present/Late (0 missing punches!)
+    mode_res = client.put(
+        "/api/settings",
+        json={
+            "scope": "period",
+            "reporting_month": "2026-11",
+            "weekly_holidays": [5, 6],
+            "shift_preset": "shift_1",
+            "shift_start": "20:00",
+            "shift_end": "05:00",
+            "late_grace_minutes": 5,
+            "early_grace_minutes": 5,
+            "calculation_mode": "check_in_only",
+        },
+    )
+    assert mode_res.status_code == 200
+    emp16_ci = client.get("/api/reports/employee?month=2026-11&employee_id=0016").json()
+    assert emp16_ci["summary"]["missing_punch_days"] == 0
+    assert emp16_ci["summary"]["present_days"] == 2  # Nov 10 & Nov 13
+
+
 

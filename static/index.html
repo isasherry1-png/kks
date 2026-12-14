@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KKS Technologies Attandance Calulator</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Authentication Gate (First-time setup or Admin Login) -->
+  <div id="auth-gate" class="auth-gate hidden">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo" aria-hidden="true">KK</div>
+        <div>
+          <div class="auth-title">KKS Technologies</div>
+          <div class="muted">Attandance Calulator · Secure Access</div>
+        </div>
+      </div>
+
+      <h2 id="auth-heading">Admin Sign In</h2>
+      <p id="auth-desc" class="muted">Enter your administrator credentials to access employee attendance records.</p>
+
+      <form id="auth-form" onsubmit="submitAuthForm(event)">
+        <div class="form-group">
+          <label for="auth-username">Username</label>
+          <input type="text" id="auth-username" class="input" value="admin" autocomplete="username" required />
+        </div>
+        <div class="form-group" style="margin-top:12px;">
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" class="input" autocomplete="current-password" required />
+        </div>
+        <div id="auth-confirm-wrap" class="form-group hidden" style="margin-top:12px;">
+          <label for="auth-password-confirm">Confirm Password (min 6 characters)</label>
+          <input type="password" id="auth-password-confirm" class="input" autocomplete="new-password" />
+        </div>
+        <div id="auth-error" class="status-banner status-error hidden"></div>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary" style="width:100%; margin-top:16px;">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Mobile Sidebar Overlay -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">KK</div>
+        <div class="brand-text">
+          <div class="brand-name">KKS Technologies</div>
+          <div class="brand-sub">Attandance Calulator</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Main Navigation">
+        <button class="nav-item active" data-view="dashboard" onclick="navigate('dashboard')">
+          <span class="nav-icon">📊</span>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="upload" onclick="navigate('upload')">
+          <span class="nav-icon">📤</span>
+          <span>Upload Attendance</span>
+        </button>
+        <button class="nav-item" data-view="employee-reports" onclick="navigate('employee-reports')">
+          <span class="nav-icon">👤</span>
+          <span>Employee Reports</span>
+        </button>
+        <button class="nav-item" data-view="corrections" onclick="navigate('corrections')">
+          <span class="nav-icon">✏️</span>
+          <span>Manual Attendance Correction</span>
+        </button>
+        <button class="nav-item" data-view="monthly-reports" onclick="navigate('monthly-reports')">
+          <span class="nav-icon">📑</span>
+          <span>Monthly Reports</span>
+        </button>
+        <button class="nav-item" data-view="settings" onclick="navigate('settings')">
+          <span class="nav-icon">⚙️</span>
+          <span>Office Settings</span>
+        </button>
+        <button class="nav-item" data-view="history" onclick="navigate('history')">
+          <span class="nav-icon">🗂️</span>
+          <span>Upload History</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="device-pill">
+          <span class="dot-online"></span>
+          <span>ZKTeco / ZKTime Ready</span>
+        </div>
+        <div class="sidebar-meta">Overnight Shift &amp; Audit Safe</div>
+        <button class="btn btn-ghost btn-xs" style="width:100%; margin-top:10px; color:#cbd5e1; border-color:rgba(255,255,255,0.16);" onclick="logoutUser()">
+          Sign Out
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" onclick="toggleSidebar(true)" aria-label="Open menu">☰</button>
+          <div>
+            <h1 id="page-title" class="page-title">Dashboard</h1>
+            <p id="page-subtitle" class="page-subtitle">Monthly biometric attendance overview</p>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="shift-badge" id="active-shift-badge" title="Active Shift & Grace Settings">
+            Shift: 20:00 – 05:00 · Grace: 5m
+          </div>
+
+          <div class="month-picker-wrap">
+            <label for="global-month-input" class="sr-only">Reporting Month</label>
+            <input type="month" id="global-month-input" class="month-input" onchange="onGlobalMonthChange(this.value)" />
+          </div>
+
+          <button class="btn btn-secondary btn-sm" onclick="navigate('upload')">
+            + Upload File
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="downloadExcelReport()">
+            ⬇ Export Excel
+          </button>
+        </div>
+      </header>
+
+      <main class="content-body">
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="view active">
+          <div id="dashboard-empty" class="empty-hero hidden">
+            <div class="empty-hero-icon">🕒</div>
+            <h2>No Attendance Data for <span id="empty-month-label"></span></h2>
+            <p>Upload your monthly ZKTeco / ZKTime Excel (.xls, .xlsx) or CSV transaction report, or load a realistic sample dataset to explore the calculator immediately.</p>
+            <div class="empty-hero-actions">
+              <button class="btn btn-primary" onclick="navigate('upload')">Upload Attendance File</button>
+              <button class="btn btn-secondary" onclick="loadSampleDataset()">Load Sample Month (Demo)</button>
+              <a class="btn btn-ghost" id="empty-sample-link" href="/api/sample/download?format=xlsx&month=2026-11">Download Sample .xlsx</a>
+            </div>
+          </div>
+
+          <div id="dashboard-content">
+            <!-- 8 KPI Cards -->
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <div class="kpi-label">Registered Employees</div>
+                <div class="kpi-value" id="kpi-total-emp">0</div>
+                <div class="kpi-sub">Active in period</div>
+              </div>
+              <div class="kpi-card kpi-green">
+                <div class="kpi-label">Present Employees</div>
+                <div class="kpi-value" id="kpi-present-emp">0</div>
+                <div class="kpi-sub" id="kpi-present-sub">0 person-days</div>
+              </div>
+              <div class="kpi-card kpi-red">
+                <div class="kpi-label">Absent Employees</div>
+                <div class="kpi-value" id="kpi-absent-emp">0</div>
+                <div class="kpi-sub" id="kpi-absent-sub">0 absent days</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Late Employees</div>
+                <div class="kpi-value" id="kpi-late-emp">0</div>
+                <div class="kpi-sub" id="kpi-late-sub">0 late arrivals</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Scheduled Working Days</div>
+                <div class="kpi-value" id="kpi-sched-days">0</div>
+                <div class="kpi-sub" id="kpi-holiday-sub">Weekly off excluded</div>
+              </div>
+              <div class="kpi-card kpi-indigo">
+                <div class="kpi-label">Overall Attendance %</div>
+                <div class="kpi-value" id="kpi-att-pct">0%</div>
+                <div class="kpi-sub">Scheduled days attended</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Total Working Hours</div>
+                <div class="kpi-value" id="kpi-total-hours">0h</div>
+                <div class="kpi-sub">Across all employees</div>
+              </div>
+              <div class="kpi-card kpi-orange">
+                <div class="kpi-label">Missing Punches</div>
+                <div class="kpi-value" id="kpi-missing-emp">0</div>
+                <div class="kpi-sub" id="kpi-missing-sub">0 records flagged</div>
+              </div>
+            </div>
+
+            <!-- Missing Punch Alert Strip -->
+            <div id="missing-alert-box" class="alert-banner hidden">
+              <div class="alert-banner-head">
+                <div>
+                  <strong>⚠️ Attention Required: Missing Check-In / Check-Out Punches</strong>
+                  <span id="missing-alert-summary" class="muted"></span>
+                </div>
+                <button class="btn btn-sm btn-secondary" onclick="navigate('corrections')">Review &amp; Fix All</button>
+              </div>
+              <div id="missing-alert-chips" class="chip-list"></div>
+            </div>
+
+            <!-- Charts Grid -->
+            <div class="charts-grid">
+              <div class="card chart-card chart-wide">
+                <div class="card-header">
+                  <h3>Daily Attendance Trends</h3>
+                  <span class="card-hint">On-time, late, absent &amp; missing punches by date</span>
+                </div>
+                <div class="chart-wrap"><canvas id="chart-daily-trends"></canvas></div>
+              </div>
+
+              <div class="card chart-card">
+                <div class="card-header">
+                  <h3>Present vs Absent Breakdown</h3>
+                  <span class="card-hint">Distribution across scheduled days</span>
+                </div>
+                <div class="chart-wrap"><canvas id="chart-present-absent"></canvas></div>
+              </div>
+
+              <div class="card chart-card">
+                <div class="card-header">
+                  <h3>Late Arrival Statistics</h3>
+                  <span class="card-hint">Total late minutes per employee</span>
+                </div>
+                <div class="chart-wrap"><canvas id="chart-late-stats"></canvas></div>
+              </div>
+
+              <div class="card chart-card chart-wide">
+                <div class="card-header">
+                  <h3>Employee Attendance Performance</h3>
+                  <span class="card-hint">Attendance % and total working hours</span>
+                </div>
+                <div class="chart-wrap"><canvas id="chart-emp-perf"></canvas></div>
+              </div>
+            </div>
+
+            <!-- Recent Activity -->
+            <div class="activity-grid">
+              <div class="card">
+                <div class="card-header">
+                  <h3>Recently Uploaded Files</h3>
+                  <button class="link-btn" onclick="navigate('history')">View All</button>
+                </div>
+                <div id="recent-uploads-list" class="activity-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3>Latest Manual Corrections</h3>
+                  <button class="link-btn" onclick="navigate('corrections')">Manage</button>
+                </div>
+                <div id="recent-corrections-list" class="activity-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3>Recently Generated Reports</h3>
+                  <button class="link-btn" onclick="navigate('monthly-reports')">Reports</button>
+                </div>
+                <div id="recent-reports-list" class="activity-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: UPLOAD ATTENDANCE -->
+        <section id="view-upload" class="view">
+          <div class="upload-layout">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Upload ZKTime Monthly Transaction File</h3>
+                  <p class="card-hint">Supports Excel (.xls, .xlsx) and CSV. Original uploaded records are permanently preserved.</p>
+                </div>
+                <div class="btn-group">
+                  <a class="btn btn-ghost btn-sm" href="/api/sample/download?format=xlsx&month=2026-11">Sample .xlsx</a>
+                  <a class="btn btn-ghost btn-sm" href="/api/sample/download?format=csv&month=2026-11">Sample .csv</a>
+                </div>
+              </div>
+
+              <div id="drop-zone" class="drop-zone" tabindex="0">
+                <input type="file" id="upload-file-input" accept=".csv,.xls,.xlsx" hidden />
+                <div class="drop-icon">📂</div>
+                <div class="drop-title">Drag &amp; drop your ZKTime file here</div>
+                <div class="drop-sub">or click to browse (.xlsx, .xls, .csv)</div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('upload-file-input').click()">
+                  Browse Files
+                </button>
+              </div>
+
+              <div id="upload-status-bar" class="status-banner hidden"></div>
+            </div>
+
+            <!-- Step 2: Preview & Period Settings before Processing -->
+            <div id="upload-preview-section" class="hidden">
+              <div class="kpi-grid kpi-grid-4">
+                <div class="kpi-card">
+                  <div class="kpi-label">File</div>
+                  <div class="kpi-value kpi-value-sm" id="prev-filename">-</div>
+                  <div class="kpi-sub" id="prev-columns">-</div>
+                </div>
+                <div class="kpi-card kpi-indigo">
+                  <div class="kpi-label">Employees Detected</div>
+                  <div class="kpi-value" id="prev-emp-count">0</div>
+                  <div class="kpi-sub">Unique IDs</div>
+                </div>
+                <div class="kpi-card kpi-green">
+                  <div class="kpi-label">Valid Punch Records</div>
+                  <div class="kpi-value" id="prev-valid-count">0</div>
+                  <div class="kpi-sub" id="prev-total-rows">0 total rows</div>
+                </div>
+                <div class="kpi-card kpi-amber">
+                  <div class="kpi-label">Duplicates Detected</div>
+                  <div class="kpi-value" id="prev-dup-count">0</div>
+                  <div class="kpi-sub">Flagged &amp; excluded from calc</div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3>Configure Reporting Period &amp; Process</h3>
+                  <span class="card-hint">Adjust shift &amp; grace period for this reporting month before calculating</span>
+                </div>
+
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label for="upload-month-select">Reporting Month</label>
+                    <input type="month" id="upload-month-select" class="input" />
+                  </div>
+                  <div class="form-group">
+                    <label for="upload-shift-preset">Office Shift</label>
+                    <select id="upload-shift-preset" class="input" onchange="syncUploadShiftPreset(this.value)">
+                      <option value="shift_1">Shift 1: 8:00 PM – 5:00 AM (Overnight)</option>
+                      <option value="shift_2">Shift 2: 7:00 PM – 4:00 AM (Overnight)</option>
+                      <option value="custom">Custom Shift Timings</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="upload-shift-start">Shift Start</label>
+                    <input type="time" id="upload-shift-start" class="input" value="20:00" onchange="markUploadShiftCustom()" />
+                  </div>
+                  <div class="form-group">
+                    <label for="upload-shift-end">Shift End</label>
+                    <input type="time" id="upload-shift-end" class="input" value="05:00" onchange="markUploadShiftCustom()" />
+                  </div>
+                  <div class="form-group">
+                    <label for="upload-late-grace">Late Grace (Minutes)</label>
+                    <input type="number" id="upload-late-grace" class="input" min="0" max="240" value="5" />
+                  </div>
+                  <div class="form-group">
+                    <label for="upload-early-grace">Early Departure Grace (Minutes)</label>
+                    <input type="number" id="upload-early-grace" class="input" min="0" max="240" value="5" />
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top:12px;">
+                  <label>Weekly Holidays</label>
+                  <div id="upload-holidays-wrap" class="weekday-checks"></div>
+                </div>
+
+                <div id="upload-validation-notes" class="validation-notes hidden"></div>
+
+                <div class="action-row">
+                  <button id="btn-process-upload" class="btn btn-primary" onclick="processUploadedBatch()">
+                    ✓ Process &amp; Calculate Attendance
+                  </button>
+                  <button id="btn-download-after-process" class="btn btn-secondary hidden" onclick="downloadExcelReport()">
+                    ⬇ Download Processed Excel Report
+                  </button>
+                  <button id="btn-goto-dashboard" class="btn btn-ghost hidden" onclick="navigate('dashboard')">
+                    Open Dashboard →
+                  </button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3>Uploaded Data Preview</h3>
+                  <span class="card-hint" id="prev-table-note">Showing parsed transactions prior to processing</span>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Row</th>
+                        <th>Employee ID</th>
+                        <th>Employee Name</th>
+                        <th>Date</th>
+                        <th>Punch Time</th>
+                        <th>Device State</th>
+                        <th>Validation Status</th>
+                      </tr>
+                    </thead>
+                    <tbody id="upload-preview-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: EMPLOYEE REPORTS -->
+        <section id="view-employee-reports" class="view">
+          <div class="card">
+            <div class="filter-bar">
+              <div class="form-group grow">
+                <label for="emp-report-search">Search Employee by Name or ID</label>
+                <input type="text" id="emp-report-search" class="input" placeholder="Type employee name or ID..." oninput="filterEmployeeSelect()" />
+              </div>
+              <div class="form-group grow">
+                <label for="emp-report-select">Select Employee</label>
+                <select id="emp-report-select" class="input" onchange="loadEmployeeReport()"></select>
+              </div>
+              <div class="form-group align-end">
+                <button class="btn btn-primary" onclick="downloadEmployeeExcel()">⬇ Export Employee Excel</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="emp-report-body" class="hidden">
+            <div class="emp-header-card card">
+              <div>
+                <h2 id="emp-rep-name">-</h2>
+                <p id="emp-rep-meta" class="muted">-</p>
+              </div>
+              <div class="emp-score-pill" id="emp-rep-pct">0%</div>
+            </div>
+
+            <div class="kpi-grid kpi-grid-5">
+              <div class="kpi-card kpi-green">
+                <div class="kpi-label">Present / On-Time</div>
+                <div class="kpi-value" id="emp-rep-present">0</div>
+                <div class="kpi-sub" id="emp-rep-ontime">0 on-time</div>
+              </div>
+              <div class="kpi-card kpi-red">
+                <div class="kpi-label">Absent Days</div>
+                <div class="kpi-value" id="emp-rep-absent">0</div>
+                <div class="kpi-sub" id="emp-rep-leave">0 on leave</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Late Arrivals</div>
+                <div class="kpi-value" id="emp-rep-late">0</div>
+                <div class="kpi-sub" id="emp-rep-late-min">0 min late</div>
+              </div>
+              <div class="kpi-card kpi-orange">
+                <div class="kpi-label">Early Departures</div>
+                <div class="kpi-value" id="emp-rep-early">0</div>
+                <div class="kpi-sub" id="emp-rep-early-min">0 min early</div>
+              </div>
+              <div class="kpi-card kpi-indigo">
+                <div class="kpi-label">Total / Avg Hours</div>
+                <div class="kpi-value" id="emp-rep-hours">0h</div>
+                <div class="kpi-sub" id="emp-rep-avg-hours">0h / day avg</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Daily Attendance Breakdown</h3>
+                <span class="card-hint" id="emp-rep-missing-note"></span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Work Date</th>
+                      <th>Day</th>
+                      <th>Check-In</th>
+                      <th>Check-Out</th>
+                      <th>Hours</th>
+                      <th>Late (Min)</th>
+                      <th>Early (Min)</th>
+                      <th>Status</th>
+                      <th>Correction / Notes</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="emp-rep-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="emp-report-empty" class="card empty-inline">
+            Select an employee to view their detailed daily attendance, late minutes, early departures, working hours, and correction indicators.
+          </div>
+        </section>
+
+        <!-- VIEW 4: MANUAL ATTENDANCE CORRECTION -->
+        <section id="view-corrections" class="view">
+          <div class="corrections-grid">
+            <!-- Correction Editor -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Manual Attendance Correction</h3>
+                  <p class="card-hint">Changes are logged in the audit trail and recalculate reports automatically. Raw punches are never overwritten.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="corr-emp-search">Search Employee</label>
+                  <input type="text" id="corr-emp-search" class="input" placeholder="Search by ID or Name..." oninput="filterCorrectionEmployeeSelect()" />
+                </div>
+                <div class="form-group">
+                  <label for="corr-emp-select">Employee</label>
+                  <select id="corr-emp-select" class="input" onchange="lookupCorrectionDay()"></select>
+                </div>
+                <div class="form-group">
+                  <label for="corr-date">Work Date</label>
+                  <input type="date" id="corr-date" class="input" onchange="lookupCorrectionDay()" />
+                </div>
+                <div class="form-group">
+                  <label for="corr-status">Attendance Status</label>
+                  <select id="corr-status" class="input" onchange="onCorrectionStatusChange()">
+                    <option value="Auto">Auto (Calculate from Check-In / Check-Out)</option>
+                    <option value="Present">Present</option>
+                    <option value="Absent">Absent</option>
+                    <option value="On Leave">On Leave</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="corr-checkin">Check-In (YYYY-MM-DD HH:MM or HH:MM)</label>
+                  <input type="text" id="corr-checkin" class="input" placeholder="e.g. 20:00 or 2026-11-05 20:00:00" />
+                </div>
+                <div class="form-group">
+                  <label for="corr-checkout">Check-Out (YYYY-MM-DD HH:MM or HH:MM)</label>
+                  <input type="text" id="corr-checkout" class="input" placeholder="e.g. 05:00 or 2026-11-06 05:00:00" />
+                </div>
+              </div>
+
+              <div id="corr-current-snapshot" class="snapshot-box hidden"></div>
+
+              <div class="form-grid" style="margin-top:12px;">
+                <div class="form-group" style="grid-column: span 2;">
+                  <label for="corr-reason">Correction Reason (Required)</label>
+                  <input type="text" id="corr-reason" class="input" placeholder="e.g. Forgot to punch out / Biometric sensor error / Approved leave" />
+                </div>
+                <div class="form-group">
+                  <label for="corr-by">Corrected By</label>
+                  <input type="text" id="corr-by" class="input" value="Admin" />
+                </div>
+              </div>
+
+              <div class="action-row">
+                <button class="btn btn-primary" onclick="saveManualCorrection()">Save Correction &amp; Recalculate</button>
+                <button class="btn btn-ghost" onclick="prefillShiftTimes()">Fill Active Shift Times</button>
+              </div>
+            </div>
+
+            <!-- Flagged Records Queue -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Missing Punches &amp; Absences</h3>
+                  <p class="card-hint">Click any record to load it into the editor</p>
+                </div>
+              </div>
+              <div class="table-wrap table-scroll-sm">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Employee</th>
+                      <th>In</th>
+                      <th>Out</th>
+                      <th>Issue</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="corr-flagged-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Audit Log -->
+          <div class="card" style="margin-top:20px;">
+            <div class="card-header">
+              <div>
+                <h3>Manual Correction Audit Log</h3>
+                <p class="card-hint">Complete immutable history of original vs corrected records</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Employee</th>
+                    <th>Work Date</th>
+                    <th>Action</th>
+                    <th>Original Record</th>
+                    <th>Corrected Record</th>
+                    <th>Reason</th>
+                    <th>By</th>
+                    <th>Revert</th>
+                  </tr>
+                </thead>
+                <tbody id="corr-audit-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: MONTHLY REPORTS -->
+        <section id="view-monthly-reports" class="view">
+          <div class="card">
+            <div class="filter-bar">
+              <div class="form-group">
+                <label for="monthly-emp-filter">Filter by Employee</label>
+                <select id="monthly-emp-filter" class="input" onchange="loadMonthlyReport()">
+                  <option value="ALL">All Employees</option>
+                </select>
+              </div>
+              <div class="form-group grow">
+                <label for="monthly-search">Quick Search</label>
+                <input type="text" id="monthly-search" class="input" placeholder="Filter table rows..." oninput="filterMonthlyTable()" />
+              </div>
+              <div class="form-group align-end">
+                <button class="btn btn-primary" onclick="downloadMonthlyExcel()">
+                  ⬇ Download Complete Excel Report (7 Sheets)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid kpi-grid-5" id="monthly-totals-strip">
+            <div class="kpi-card">
+              <div class="kpi-label">Employees / Sched. Days</div>
+              <div class="kpi-value" id="m-tot-emps">0</div>
+              <div class="kpi-sub" id="m-tot-sched">0 working days</div>
+            </div>
+            <div class="kpi-card kpi-green">
+              <div class="kpi-label">Total Present Days</div>
+              <div class="kpi-value" id="m-tot-present">0</div>
+              <div class="kpi-sub" id="m-tot-pct">0% avg attendance</div>
+            </div>
+            <div class="kpi-card kpi-red">
+              <div class="kpi-label">Total Absent Days</div>
+              <div class="kpi-value" id="m-tot-absent">0</div>
+              <div class="kpi-sub" id="m-tot-leave">0 leave days</div>
+            </div>
+            <div class="kpi-card kpi-amber">
+              <div class="kpi-label">Late / Early Departures</div>
+              <div class="kpi-value" id="m-tot-late">0</div>
+              <div class="kpi-sub" id="m-tot-early">0 early departures</div>
+            </div>
+            <div class="kpi-card kpi-orange">
+              <div class="kpi-label">Hours / Missing Punches</div>
+              <div class="kpi-value" id="m-tot-hours">0h</div>
+              <div class="kpi-sub" id="m-tot-missing">0 missing punches</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="tabs-bar">
+              <button class="tab-btn active" data-tab="summary" onclick="switchMonthlyTab('summary')">Monthly Summary</button>
+              <button class="tab-btn" data-tab="missing" onclick="switchMonthlyTab('missing')">Missing Punches</button>
+              <button class="tab-btn" data-tab="late" onclick="switchMonthlyTab('late')">Late Arrivals</button>
+              <button class="tab-btn" data-tab="early" onclick="switchMonthlyTab('early')">Early Departures</button>
+              <button class="tab-btn" data-tab="absent" onclick="switchMonthlyTab('absent')">Absent Report</button>
+            </div>
+            <div class="table-wrap" id="monthly-table-container"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: OFFICE SETTINGS -->
+        <section id="view-settings" class="view">
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Office Shift &amp; Attendance Rules</h3>
+                  <p class="card-hint">Configure shift timings, grace periods, and weekly holidays. Saving automatically recalculates affected reports.</p>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="set-scope">Apply Settings To</label>
+                <select id="set-scope" class="input">
+                  <option value="both">Selected Reporting Month &amp; Global Office Defaults</option>
+                  <option value="period">Selected Reporting Month Only</option>
+                  <option value="global">Global Office Defaults Only (Recalculate All Months)</option>
+                </select>
+              </div>
+
+              <div class="form-section-title">Office Shift (One active shift for entire office)</div>
+              <div class="shift-cards">
+                <label class="shift-card" id="card-shift-1">
+                  <input type="radio" name="shift_preset" value="shift_1" onchange="selectSettingsShiftPreset('shift_1')" />
+                  <div>
+                    <strong>Shift 1 (Overnight)</strong>
+                    <div class="muted">8:00 PM – 5:00 AM (20:00 – 05:00)</div>
+                  </div>
+                </label>
+                <label class="shift-card" id="card-shift-2">
+                  <input type="radio" name="shift_preset" value="shift_2" onchange="selectSettingsShiftPreset('shift_2')" />
+                  <div>
+                    <strong>Shift 2 (Overnight)</strong>
+                    <div class="muted">7:00 PM – 4:00 AM (19:00 – 04:00)</div>
+                  </div>
+                </label>
+                <label class="shift-card" id="card-shift-custom">
+                  <input type="radio" name="shift_preset" value="custom" onchange="selectSettingsShiftPreset('custom')" />
+                  <div>
+                    <strong>Custom Shift</strong>
+                    <div class="muted">Set custom start &amp; end times</div>
+                  </div>
+                </label>
+              </div>
+
+              <div class="form-grid" style="margin-top:12px;">
+                <div class="form-group">
+                  <label for="set-shift-start">Shift Start Time</label>
+                  <input type="time" id="set-shift-start" class="input" value="20:00" onchange="onCustomTimeChanged()" />
+                </div>
+                <div class="form-group">
+                  <label for="set-shift-end">Shift End Time</label>
+                  <input type="time" id="set-shift-end" class="input" value="05:00" onchange="onCustomTimeChanged()" />
+                </div>
+              </div>
+              <div id="set-overnight-indicator" class="info-pill">🌙 Overnight Shift: After-midnight check-outs automatically pair with the previous work date.</div>
+
+              <div class="form-section-title">Weekly Holidays</div>
+              <p class="card-hint">Saturday and Sunday are selected by default. Weekly holidays never count as absent.</p>
+              <div id="set-holidays-wrap" class="weekday-checks"></div>
+
+              <div class="form-section-title">Grace Periods &amp; Duplicate Protection</div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="set-late-grace">Late Arrival Grace Period (Minutes)</label>
+                  <div class="pill-presets">
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-late-grace', 0)">0m</button>
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-late-grace', 5)">5m</button>
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-late-grace', 10)">10m</button>
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-late-grace', 15)">15m</button>
+                  </div>
+                  <input type="number" id="set-late-grace" class="input" min="0" max="240" value="5" />
+                </div>
+                <div class="form-group">
+                  <label for="set-early-grace">Early Departure Grace Period (Minutes)</label>
+                  <div class="pill-presets">
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-early-grace', 0)">0m</button>
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-early-grace', 5)">5m</button>
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-early-grace', 10)">10m</button>
+                    <button type="button" class="preset-pill" onclick="setGraceInput('set-early-grace', 15)">15m</button>
+                  </div>
+                  <input type="number" id="set-early-grace" class="input" min="0" max="240" value="5" />
+                </div>
+                <div class="form-group">
+                  <label for="set-dup-threshold">Rapid Double-Tap Threshold (Minutes)</label>
+                  <input type="number" id="set-dup-threshold" class="input" min="0" max="60" value="2" />
+                </div>
+              </div>
+
+              <div class="action-row">
+                <button class="btn btn-primary" onclick="saveOfficeSettings()">Save Settings &amp; Recalculate</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Active Policy Summary</h3>
+              </div>
+              <div id="settings-summary-box" class="policy-summary"></div>
+              <div class="rules-checklist">
+                <h4>Enforced Attendance Guarantees</h4>
+                <ul>
+                  <li>Weekly holidays are excluded from scheduled working days and never marked absent.</li>
+                  <li>Overnight punches before mid-day cutoff automatically pair to the previous shift date.</li>
+                  <li>Duplicate and rapid repeat biometric punches never create extra working days.</li>
+                  <li>Missing check-in or check-out times are never fabricated; flagged for manual review.</li>
+                  <li>Original raw ZKTime transactions remain immutable forever.</li>
+                </ul>
+              </div>
+
+              <div class="rules-checklist">
+                <h4>Admin Access Security</h4>
+                <p id="security-env-note" class="card-hint hidden">
+                  Password is managed by the <code>ADMIN_PASSWORD</code> environment variable on the server.
+                </p>
+                <div id="security-pw-form">
+                  <div class="form-group">
+                    <label for="sec-current-pw">Current Password</label>
+                    <input type="password" id="sec-current-pw" class="input" />
+                  </div>
+                  <div class="form-group" style="margin-top:8px;">
+                    <label for="sec-new-pw">New Password (min 6 chars)</label>
+                    <input type="password" id="sec-new-pw" class="input" />
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px;" onclick="changeAdminPassword()">
+                    Update Admin Password
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: UPLOAD HISTORY -->
+        <section id="view-history" class="view">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Uploaded Attendance File History</h3>
+                <p class="card-hint">Every uploaded ZKTime file is archived immutably with validation &amp; duplicate metrics.</p>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="navigate('upload')">+ Upload New File</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Batch</th>
+                    <th>Filename</th>
+                    <th>Format</th>
+                    <th>Month</th>
+                    <th>Employees</th>
+                    <th>Total Rows</th>
+                    <th>Valid</th>
+                    <th>Duplicates</th>
+                    <th>Status</th>
+                    <th>Uploaded At</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Raw Transactions Modal -->
+  <div id="raw-modal" class="modal-backdrop hidden" onclick="closeRawModal(event)">
+    <div class="modal-dialog" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h3 id="raw-modal-title">Raw Transactions</h3>
+          <p id="raw-modal-sub" class="card-hint"></p>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeRawModal()">✕ Close</button>
+      </div>
+      <div class="modal-body table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Employee ID</th>
+              <th>Name</th>
+              <th>Punch Date</th>
+              <th>Punch Time</th>
+              <th>Device State</th>
+              <th>Duplicate Status</th>
+            </tr>
+          </thead>
+          <tbody id="raw-modal-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

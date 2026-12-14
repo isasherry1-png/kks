@@ -35,8 +35,17 @@ TIME_ALIASES = {
 }
 STATE_ALIASES = {
     "state", "status", "c/in & out", "in/out", "verifycode", "verify code",
-    "workcode", "work code", "punch state", "type",
+    "workcode", "work code", "punch state", "type", "record type",
 }
+
+FOOTER_PREFIXES = (
+    "checked by",
+    "approved by",
+    "prepared by",
+    "verified by",
+    "date/time",
+    "page ",
+)
 
 
 def _norm_header(val: Any) -> str:
@@ -81,7 +90,7 @@ def _find_header_row(rows: list[list[Any]]) -> tuple[int, dict[str, int]]:
         if "datetime" in col_map or ("date" in col_map and "time" in col_map):
             score += 3
         elif "date" in col_map or "time" in col_map:
-            score += 1
+            score += 2
 
         if score > best_score:
             best_score = score
@@ -372,9 +381,11 @@ def parse_attendance_file(
     data_rows = rows[header_idx + 1 :]
     result.total_rows_scanned = len(data_rows)
 
-    # Check if 'time' column actually holds full datetime when 'date' is absent
+    # Check if 'time' or 'date' column actually holds full combined datetime when the other is absent
     if "datetime" not in col_map and "date" not in col_map and "time" in col_map:
         col_map["datetime"] = col_map.pop("time")
+    elif "datetime" not in col_map and "date" in col_map and "time" not in col_map:
+        col_map["datetime"] = col_map.pop("date")
 
     if "emp_id" not in col_map:
         result.errors.append("Missing Employee ID column (e.g., 'AC-No.', 'Emp ID', 'Employee ID').")
@@ -402,6 +413,8 @@ def parse_attendance_file(
         emp_id = _clean_emp_id(row[col_map["emp_id"]] if col_map["emp_id"] < len(row) else "")
         if not emp_id:
             skipped_rows += 1
+            continue
+        if emp_id.lower().startswith(FOOTER_PREFIXES):
             continue
 
         emp_name = ""

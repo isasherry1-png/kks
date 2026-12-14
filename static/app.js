@@ -783,9 +783,13 @@ async function loadEmployeeReport() {
 }
 
 function downloadEmployeeExcel() {
+  downloadEmployeeExport("xlsx");
+}
+
+function downloadEmployeeExport(format = "xlsx") {
   const empId = document.getElementById("emp-report-select").value;
   if (!empId) return;
-  downloadExcelReport(empId);
+  downloadExcelReport(empId, format);
 }
 
 /* ==================== MANUAL CORRECTIONS ==================== */
@@ -1146,14 +1150,18 @@ function renderMonthlyTabTable() {
 }
 
 function downloadMonthlyExcel() {
-  const empFilter = document.getElementById("monthly-emp-filter").value || "ALL";
-  downloadExcelReport(empFilter);
+  downloadMonthlyExport("xlsx");
 }
 
-function downloadExcelReport(employeeId = "ALL") {
-  const url = `/api/reports/export?month=${encodeURIComponent(state.month)}&employee_id=${encodeURIComponent(employeeId)}`;
+function downloadMonthlyExport(format = "xlsx") {
+  const empFilter = document.getElementById("monthly-emp-filter").value || "ALL";
+  downloadExcelReport(empFilter, format);
+}
+
+function downloadExcelReport(employeeId = "ALL", format = "xlsx") {
+  const url = `/api/reports/export?month=${encodeURIComponent(state.month)}&employee_id=${encodeURIComponent(employeeId)}&format=${encodeURIComponent(format)}`;
   window.location.href = url;
-  showToast(`Generating 7-sheet Excel report for ${state.month}...`, "info");
+  showToast(`Generating ${format.toUpperCase()} report for ${state.month}...`, "info");
 }
 
 /* ==================== OFFICE SETTINGS ==================== */

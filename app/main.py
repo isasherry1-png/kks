@@ -1279,14 +1279,19 @@ def revert_manual_correction(correction_id: int):
 
 
 @app.get("/api/reports/export")
-def export_excel_report(
+def export_report(
     month: str = Query(...),
     employee_id: str = Query(default="ALL"),
+    format: str = Query(default="xlsx"),
 ):
     month = _validate_month(month)
+    fmt = format.strip().lower()
+    if fmt not in {"xlsx", "csv", "json"}:
+        raise HTTPException(status_code=400, detail="Unsupported export format. Use xlsx, csv, or json.")
+
     now = datetime.now().isoformat(timespec="seconds")
     suffix = f"_{employee_id}" if employee_id and employee_id != "ALL" else "_All_Employees"
-    filename = f"KKS_Attendance_Report_{month}{suffix}.xlsx"
+    filename = f"KKS_Attendance_Report_{month}{suffix}.{fmt}"
 
     with get_connection() as conn:
         has_data = conn.execute(
@@ -1296,7 +1301,63 @@ def export_excel_report(
         if not has_data:
             raise HTTPException(status_code=404, detail=f"No processed attendance data found for {month}.")
 
-        xlsx_bytes = generate_excel_report(conn, month, employee_id=employee_id)
+        if fmt == "xlsx":
+            out_bytes = generate_excel_report(conn, month, employee_id=employee_id)
+            media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            emp_sql = "" if employee_id == "ALL" else " AND employee_id = ?"
+            params: list[Any] = [month] if employee_id == "ALL" else [month, employee_id]
+            summaries = [
+                dict(r)
+                for r in conn.execute(
+                    f"SELECT * FROM employee_monthly_summaries WHERE reporting_month = ? {emp_sql} ORDER BY employee_id",
+                    params,
+                ).fetchall()
+            ]
+            daily_rows = [
+                dict(r)
+                for r in conn.execute(
+                    f"SELECT * FROM daily_attendance WHERE reporting_month = ? {emp_sql} ORDER BY employee_id, work_date",
+                    params,
+                ).fetchall()
+            ]
+            if fmt == "json":
+                payload = {
+                    "reporting_month": month,
+                    "employee_filter": employee_id,
+                    "settings": get_effective_settings(conn, month),
+                    "summaries": summaries,
+                    "daily_records": daily_rows,
+                }
+                out_bytes = json.dumps(payload, indent=2, default=str).encode("utf-8")
+                media_type = "application/json"
+            else:
+                import csv as _csv
+                import io as _io
+
+                buf = _io.StringIO()
+                writer = _csv.writer(buf)
+                writer.writerow(
+                    [
+                        "Work Date", "Day", "Employee ID", "Employee Name",
+                        "Check-In", "Check-Out", "Working Hours", "Late (Min)",
+                        "Early Depart (Min)", "Status", "Missing Punch Type",
+                        "Duplicate Punches", "Manual Correction", "Correction Reason",
+                    ]
+                )
+                for r in daily_rows:
+                    writer.writerow(
+                        [
+                            r["work_date"], r["day_name"], r["employee_id"], r["employee_name"],
+                            r["check_in"] or "", r["check_out"] or "", r["working_hours"],
+                            r["late_minutes"], r["early_departure_minutes"], r["status"],
+                            r["missing_punch_type"] or "", r["duplicate_count"],
+                            "Yes" if r["is_manual_correction"] else "No", r["correction_reason"] or "",
+                        ]
+                    )
+                out_bytes = buf.getvalue().encode("utf-8-sig")
+                media_type = "text/csv"
+
         conn.execute(
             """
             INSERT INTO generated_reports (reporting_month, employee_id, report_name, generated_by, created_at)
@@ -1306,8 +1367,8 @@ def export_excel_report(
         )
 
     return Response(
-        content=xlsx_bytes,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        content=out_bytes,
+        media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 

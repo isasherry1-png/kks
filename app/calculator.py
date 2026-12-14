@@ -251,8 +251,15 @@ def recalculate_month(conn, reporting_month: str) -> dict[str, Any]:
                 else:
                     check_out_dt = p
             elif len(valid_punches) >= 2:
-                check_in_dt = valid_punches[0]
-                check_out_dt = valid_punches[-1]
+                if valid_punches[0] > shift_mid_dt:
+                    # All punches occurred on the check-out side (e.g., missed check-in, tapped out twice)
+                    check_out_dt = valid_punches[-1]
+                elif valid_punches[-1] <= shift_mid_dt and (valid_punches[-1] - valid_punches[0]) <= timedelta(minutes=15):
+                    # All punches occurred on the check-in side within 15 minutes (missed check-out)
+                    check_in_dt = valid_punches[0]
+                else:
+                    check_in_dt = valid_punches[0]
+                    check_out_dt = valid_punches[-1]
 
             if corr:
                 c_status = (corr["corrected_status"] or "").strip()
@@ -308,7 +315,7 @@ def recalculate_month(conn, reporting_month: str) -> dict[str, Any]:
                     status = "Holiday"
                 elif not valid_punches:
                     status = "Absent"
-                elif len(valid_punches) == 1:
+                elif not (check_in_dt and check_out_dt):
                     status = "Missing Punch"
                     missing_type = "Missing Check-Out" if check_in_dt else "Missing Check-In"
                     if check_in_dt and check_in_dt > shift_start_dt + timedelta(minutes=late_grace):

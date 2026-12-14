@@ -321,3 +321,84 @@ def test_leave_correction_revert_and_custom_holidays(client: TestClient):
     dash = client.get("/api/dashboard?month=2026-11").json()
     assert dash["kpis"]["scheduled_working_days"] == 25
 
+
+def test_zktime_merged_transaction_report_and_all_export_formats(client: TestClient):
+    # Replicate exact Transaction Report layout:
+    # Rows 1-8: banner/title; Row 9: Employee ID | Full Name | Date | Work Code | Record Type
+    # Merged cells, MM/DD/YYYY HH:MM in 'Date', morning-only double-checkout, and Checked By footer
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.cell(row=2, column=5, value="Company")
+    ws.cell(row=3, column=5, value="Transaction Report")
+    ws.cell(row=4, column=5, value="11/01/2026")
+    ws.cell(row=4, column=10, value="11/30/2026")
+
+    ws.cell(row=9, column=2, value="Employee ID")
+    ws.cell(row=9, column=3, value="Full Name")
+    ws.cell(row=9, column=6, value="Date")
+    ws.cell(row=9, column=11, value="Work Code")
+    ws.cell(row=9, column=12, value="Record Type")
+
+    rows = [
+        ("0011", "Moazan.Wassem", "11/03/2026 20:04", "", "Normal"),
+        ("0011", "Moazan.Wassem", "11/04/2026 05:02", "", "Normal"),
+        ("0011", "Moazan.Wassem", "11/06/2026 19:58", "", "Normal"),
+        ("0011", "Moazan.Wassem", "11/06/2026 19:58", "", "Normal"),  # exact dup
+        ("0011", "Moazan.Wassem", "11/07/2026 05:51", "", "Normal"),
+        # 0016: morning-only punches on 11/11 (missed check-in on 11/10)
+        ("0016", "Emaan.Manzoor", "11/11/2026 03:41", "", "Normal"),
+        ("0016", "Emaan.Manzoor", "11/11/2026 05:26", "", "Normal"),
+        ("0016", "Emaan.Manzoor", "11/13/2026 20:28", "", "Normal"),
+    ]
+    for idx, (eid, ename, dt_str, wc, rt) in enumerate(rows, start=10):
+        ws.cell(row=idx, column=2, value=eid)
+        ws.cell(row=idx, column=3, value=ename)
+        ws.cell(row=idx, column=6, value=dt_str)
+        ws.cell(row=idx, column=11, value=wc)
+        ws.cell(row=idx, column=12, value=rt)
+
+    footer_r = 10 + len(rows)
+    ws.cell(row=footer_r, column=2, value="Checked By")
+    ws.cell(row=footer_r, column=8, value="Approved By")
+    ws.cell(row=footer_r + 2, column=1, value="Date/Time:")
+    ws.cell(row=footer_r + 2, column=4, value="12/01/2026 16:27")
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    wb.close()
+
+    prev = client.post(
+        "/api/upload/preview",
+        files={"file": ("Transaction_Report.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        data={"reporting_month": "2026-11"},
+    )
+    assert prev.status_code == 200
+    pj = prev.json()
+    assert pj["is_valid"] is True
+    assert pj["employee_count"] == 2
+    assert pj["total_rows"] == 8
+    assert pj["duplicate_punches"] == 1
+    assert pj["warnings"] == []  # Footer rows skipped cleanly without warnings
+
+    proc = client.post(
+        "/api/upload/process",
+        json={"batch_id": pj["batch_id"], "reporting_month": "2026-11"},
+    )
+    assert proc.status_code == 200
+
+    # Verify 0016 Nov 10 is flagged as Missing Check-In (not paired 03:41 -> 05:26!)
+    emp16 = client.get("/api/reports/employee?month=2026-11&employee_id=0016").json()
+    nov10 = next(r for r in emp16["daily_records"] if r["work_date"] == "2026-11-10")
+    assert nov10["status"] == "Missing Punch"
+    assert nov10["missing_punch_type"] == "Missing Check-In"
+
+    # Verify all export formats: xlsx, csv, json
+    assert client.get("/api/reports/export?month=2026-11&format=xlsx").status_code == 200
+    csv_res = client.get("/api/reports/export?month=2026-11&format=csv")
+    assert csv_res.status_code == 200
+    assert "Moazan.Wassem" in csv_res.text
+    json_res = client.get("/api/reports/export?month=2026-11&format=json")
+    assert json_res.status_code == 200
+    assert len(json_res.json()["summaries"]) == 2
+
+

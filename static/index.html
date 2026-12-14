@@ -416,7 +416,12 @@
                 <select id="emp-report-select" class="input" onchange="loadEmployeeReport()"></select>
               </div>
               <div class="form-group align-end">
-                <button class="btn btn-primary" onclick="downloadEmployeeExcel()">⬇ Export Employee Excel</button>
+                <div class="btn-group">
+                  <button class="btn btn-primary" onclick="downloadEmployeeExport('xlsx')">⬇ Excel</button>
+                  <button class="btn btn-secondary" onclick="downloadEmployeeExport('csv')">⬇ CSV</button>
+                  <button class="btn btn-secondary" onclick="downloadEmployeeExport('json')">⬇ JSON</button>
+                  <button class="btn btn-ghost" onclick="window.print()">🖨 Print / PDF</button>
+                </div>
               </div>
             </div>
           </div>
@@ -623,9 +628,12 @@
                 <input type="text" id="monthly-search" class="input" placeholder="Filter table rows..." oninput="filterMonthlyTable()" />
               </div>
               <div class="form-group align-end">
-                <button class="btn btn-primary" onclick="downloadMonthlyExcel()">
-                  ⬇ Download Complete Excel Report (7 Sheets)
-                </button>
+                <div class="btn-group">
+                  <button class="btn btn-primary" onclick="downloadMonthlyExport('xlsx')">⬇ Excel (7 Sheets)</button>
+                  <button class="btn btn-secondary" onclick="downloadMonthlyExport('csv')">⬇ CSV</button>
+                  <button class="btn btn-secondary" onclick="downloadMonthlyExport('json')">⬇ JSON</button>
+                  <button class="btn btn-ghost" onclick="window.print()">🖨 Print / PDF</button>
+                </div>
               </div>
             </div>
           </div>
